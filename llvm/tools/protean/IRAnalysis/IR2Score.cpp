@@ -22,8 +22,8 @@ using namespace llvm;
 
 IR2ScoreModel::IR2ScoreModel(LLVMContext *Context, bool UseAOT,
                              OptimizationRemarkEmitter *ORE, bool UseML,
-                             bool UseProteanCollect)
-    : ACPOModel(ORE, UseML), UseProteanCollect(UseProteanCollect) {
+                             IR2ScoreModelEnum ChosenModel)
+    : ACPOModel(ORE, UseML), ChosenModel(ChosenModel) {
   setContextPtr(Context);
   if (UseAOT) {
     setMLIF(createPersistentCompiledMLIF());
@@ -46,19 +46,32 @@ void IR2ScoreModel::setContext(LLVMContext *Context) { setContextPtr(Context); }
 void IR2ScoreModel::sendCustomFeatures() {
   // Get an ACPOMLInterface to communicate with the Python side
   std::shared_ptr<ACPOMLInterface> MLIF = getMLIF();
-  if (UseProteanCollect) {
+  switch (ChosenModel) {
+  case IR2ScoreModelEnum::Protean:
     MLIF->initializeFeatures("IR2SCOREPROTEAN", CustomFeatureValues);
-  } else {
+    break;
+  case IR2ScoreModelEnum::IR2Vec:
     MLIF->initializeFeatures("IR2SCOREIR2VEC", CustomFeatureValues);
+    break;
+  case IR2ScoreModelEnum::Dual:
+    MLIF->initializeFeatures("IR2SCOREDUAL", CustomFeatureValues);
+    break;
   }
 }
 
 size_t IR2ScoreModel::getModelFeaturesSize() {
   std::string ModelFile;
-  if (UseProteanCollect) {
+
+  switch (ChosenModel) {
+  case IR2ScoreModelEnum::Protean:
     ModelFile = "model-ir2scoreprotean.acpo";
-  } else {
+    break;
+  case IR2ScoreModelEnum::IR2Vec:
     ModelFile = "model-ir2scoreir2vec.acpo";
+    break;
+  case IR2ScoreModelEnum::Dual:
+    ModelFile = "model-ir2scoredual.acpo";
+    break;
   }
 
   std::shared_ptr<llvm::ACPOMLCPPInterface> CppInterface =
@@ -76,15 +89,26 @@ std::unique_ptr<ACPOAdvice> IR2ScoreModel::getAdviceML() {
   std::string ModelFile;
   std::string OutputName;
   std::string ModelName;
-  if (UseProteanCollect) {
+
+  // setup model loading here
+  switch (ChosenModel) {
+  case IR2ScoreModelEnum::Protean:
     ModelFile = "model-ir2scoreprotean.acpo";
     OutputName = "IRSCORE";
     ModelName = "IR2SCOREPROTEAN";
-  } else {
+    break;
+  case IR2ScoreModelEnum::IR2Vec:
     ModelFile = "model-ir2scoreir2vec.acpo";
     OutputName = "IRSCORE";
     ModelName = "IR2SCOREIR2VEC";
+    break;
+  case IR2ScoreModelEnum::Dual:
+    ModelFile = "model-ir2scoredual.acpo";
+    OutputName = "IRSCORE";
+    ModelName = "IR2SCOREDUAL";
+    break;
   }
+
   LLVM_DEBUG(llvm::dbgs() << "Loading " << ModelName << " Model..\n");
   if (!MLIF->loadModel(ModelFile)) {
     LLVM_DEBUG(llvm::dbgs()

@@ -13,6 +13,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "IRAnalysis/IR2Score.h"
 #include "IRAnalysis/PhaseOrder.h"
 #include "IRAnalysis/SimulatedAnnealing.h"
 #include "NewPMDriver.h"
@@ -397,10 +398,15 @@ static cl::opt<bool> ProteanOutputTable(
     cl::desc("Output Table of Simulated Annealing information"),
     cl::init(false));
 
-static cl::opt<bool>
-    UseProteanCollect("use-protean-collect",
-                      cl::desc("Use protean collect features for IR Analyzer"),
-                      cl::init(false));
+static cl::opt<IR2ScoreModelEnum> ChosenModel(
+    "protean-model", cl::init(IR2ScoreModelEnum::IR2Vec),
+    cl::desc("IR2Score model to use during scoring"),
+    cl::values(clEnumValN(IR2ScoreModelEnum::Protean, "protean",
+                          "Model based on Protean's features"),
+               clEnumValN(IR2ScoreModelEnum::IR2Vec, "ir2vec",
+                          "Model based on IR2Vec's features"),
+               clEnumValN(IR2ScoreModelEnum::Dual, "dual",
+                          "Model based on Protean and IR2Vec's features")));
 
 static cl::opt<bool>
     ModLevelIPC("module-level-ipc",
@@ -959,7 +965,7 @@ int main(int argc, char **argv) {
         SimulatedAnnealingProtean SAProtean = SimulatedAnnealingProtean(
             RngVal, CoolingSchedule, MaxTemperature, MinTemperature,
             MaxIterations, CostType, OutputFilename, ProteanOutputTable,
-            UseProteanCollect, ModLevelIPC, UseAOTModel, InitialSampleSize,
+            ChosenModel, ModLevelIPC, UseAOTModel, InitialSampleSize,
             MutationRate, CrossoverRate, PopulationSize, CrossoverType,
             MutationType);
         PhaseOrderGeneratorBase::PMap PassMap = createPassMap();
@@ -1084,10 +1090,6 @@ int main(int argc, char **argv) {
 
           Pipeline += ",protean-collect-features";
           TrailingFeatureCollection = true;
-          if (UseProteanCollect) {
-            LLVM_DEBUG(dbgs() << "ProteanCollectFeature Pass is enabled!\n");
-          }
-
           LLVM_DEBUG(dbgs() << "Pipeline: " << Pipeline << "\n");
         }
       }

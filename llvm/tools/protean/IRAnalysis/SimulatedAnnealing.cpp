@@ -19,6 +19,7 @@
 #include "IR2Score.h"
 #include "PhaseOrder.h"
 #include "llvm/Analysis/ModelDataCollector.h"
+#include "llvm/Analysis/ProteanCollectFeatures.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
@@ -154,22 +155,22 @@ std::vector<std::string> splitByChar(const std::string &Input, char SplitChar) {
 SimulatedAnnealingProtean::SimulatedAnnealingProtean(
     int RngVal, CoolingType CoolingSchedule, double MaxTemperature,
     double MinTemperature, unsigned int MaxIterations, IRCostFunction CostType,
-    std::string OutputFilename, bool ProteanOutputTable, bool UseProteanCollect,
-    bool ModLevelIPC, bool UseAOTModel, unsigned int InitialSampleSize,
-    double MutationRate, double CrossoverRate, unsigned int PopulationSize,
-    CrossoverFunction CrossoverType, MutationFunction MutationType)
+    std::string OutputFilename, bool ProteanOutputTable,
+    IR2ScoreModelEnum ChosenModel, bool ModLevelIPC, bool UseAOTModel,
+    unsigned int InitialSampleSize, double MutationRate, double CrossoverRate,
+    unsigned int PopulationSize, CrossoverFunction CrossoverType,
+    MutationFunction MutationType)
     : Generator{new PhaseOrderGeneratorBase(InitialSampleSize, PopulationSize,
                                             MutationRate, CrossoverRate,
                                             CrossoverType, MutationType)},
       RngVal(RngVal), CoolingSchedule(CoolingSchedule), CostType(CostType),
       OutputFilename(OutputFilename), MaxTemperature(MaxTemperature),
       MinTemperature(MinTemperature), MaxIterations(MaxIterations),
-      ProteanOutputTable(ProteanOutputTable),
-      UseProteanCollect(UseProteanCollect), ModLevelIPC(ModLevelIPC),
-      UseAOTModel(UseAOTModel), InitialSampleSize(InitialSampleSize),
-      MutationRate(MutationRate), CrossoverRate(CrossoverRate),
-      PopulationSize(PopulationSize), CrossoverType(CrossoverType),
-      MutationType(MutationType) {
+      ProteanOutputTable(ProteanOutputTable), ChosenModel(ChosenModel),
+      ModLevelIPC(ModLevelIPC), UseAOTModel(UseAOTModel),
+      InitialSampleSize(InitialSampleSize), MutationRate(MutationRate),
+      CrossoverRate(CrossoverRate), PopulationSize(PopulationSize),
+      CrossoverType(CrossoverType), MutationType(MutationType) {
   // Setting up the recipe string to 5
   std::string RecipeStr = "01234";
   std::string Current;
@@ -355,9 +356,9 @@ void readFeaturesFromSharedMemory(
     memcpy(&FloatValue, Remaining.data(), sizeof(float));
     Remaining = Remaining.drop_front(sizeof(float));
 
-    std::stringstream ss;
-    ss << std::fixed << std::setprecision(6) << FloatValue;
-    std::string Value = ss.str();
+    std::stringstream Ss;
+    Ss << std::fixed << std::setprecision(6) << FloatValue;
+    std::string Value = Ss.str();
 
     ParsedFeatures.push_back(std::make_pair(Key, Value));
   }
@@ -381,6 +382,13 @@ void readIR2VecFromSharedMemory(
                                PROT_READ | PROT_WRITE, MAP_SHARED, ShmFD, 0);
   if (SharedData == MAP_FAILED) {
     perror("mmap (reader)");
+    close(ShmFD);
+    return;
+  }
+  if (SharedData->dataSize >
+      std::numeric_limits<size_t>::max() - sizeof(SharedMemoryData)) {
+    llvm::errs() << "Invalid shared-memory feature buffer size\n";
+    munmap(SharedData, sizeof(SharedMemoryData));
     close(ShmFD);
     return;
   }
@@ -433,7 +441,7 @@ void SimulatedAnnealingProtean::run() {
   llvm::LLVMContext Context;
   std::unique_ptr<llvm::IR2ScoreModel> IRModel =
       std::make_unique<llvm::IR2ScoreModel>(&Context, UseAOTModel, nullptr,
-                                            true, UseProteanCollect);
+                                            true, ChosenModel);
 
   std::unordered_set<std::string> ExploredRecipes;
   for (int Iteration = 0; Iteration < this->MaxIterations; ++Iteration) {
@@ -687,39 +695,58 @@ double SimulatedAnnealingProtean::irAnalysisCost(
       previousModuleIdentifiers.insert(M->getModuleIdentifier());
     }
 
-    if (UseProteanCollect) {
-      MDC.collectFeatures(M);
-      Features = MDC.getFeatures();
-      llvm::errs() << "Collected Protean Features: \n";
-      for (auto i : Features){
-        LLVM_DEBUG(llvm::dbgs() << i.first << ":" << i.second << ", ");
-      }
-    } else {
-      auto ir2vec = IR2Vec::Embeddings(*M, IR2Vec::IR2VecMode::FlowAware, IR2VEC_DIMENSION);
-      IR2Vec::Vector prgmVec = ir2vec.getProgramVector();
-      llvm::errs() << "Collected IR2VEC Features: \n";
-      for (int i = 0; i < prgmVec.size(); ++i) {
+    if (ChosenModel == IR2ScoreModelEnum::IR2Vec ||
+        ChosenModel == IR2ScoreModelEnum::Dual) {
+      auto Embeddings = IR2Vec::Embeddings(*M, IR2Vec::IR2VecMode::FlowAware,
+                                           IR2VEC_DIMENSION);
+      IR2Vec::Vector PrgmVec = Embeddings.getProgramVector();
+      LLVM_DEBUG(llvm::errs() << "Collected IR2VEC Features: \n");
+      for (size_t I = 0; I < PrgmVec.size(); ++I) {
         std::string Feature = "IR2Vec_";
-        Feature += std::to_string(i + 1);
-        Features.push_back({Feature, std::to_string(prgmVec[i])});
+        Feature += std::to_string(I + 1);
+        Features.push_back({Feature, std::to_string(PrgmVec[I])});
       }
+    }
+    if (ChosenModel == IR2ScoreModelEnum::Protean ||
+        ChosenModel == IR2ScoreModelEnum::Dual) {
+      MDC.collectFeatures(M);
+      auto ProteanFeatures = MDC.getFeatures();
+      LLVM_DEBUG(llvm::errs() << "Collected Protean Features: \n");
+      Features.insert(Features.end(), ProteanFeatures.begin(),
+                      ProteanFeatures.end());
+
+      LLVM_DEBUG({
+        for (const auto &Feature : ProteanFeatures)
+          llvm::dbgs() << Feature.first << ":" << Feature.second << ", ";
+      });
     }
   } else {
-    if (UseProteanCollect) {
-      readFeaturesFromSharedMemory(ShmName, Features);
-    } else {
+    if (ChosenModel == IR2ScoreModelEnum::IR2Vec ||
+        ChosenModel == IR2ScoreModelEnum::Dual) {
+      size_t PrevSize = Features.size();
       readIR2VecFromSharedMemory(ShmName, Features);
+      if (Features.size() - PrevSize != IR2VEC_DIMENSION) {
+        llvm::errs() << "No ir2vec features read from shared memory for recipe "
+                     << RecipeStr << "\n";
+        return -1;
+      }
     }
-    if (Features.empty()) {
-      llvm::errs() << "No features read from shared memory for recipe "
-                   << RecipeStr << "\n";
-      return -1;
+    if (ChosenModel == IR2ScoreModelEnum::Protean ||
+        ChosenModel == IR2ScoreModelEnum::Dual) {
+      size_t PrevSize = Features.size();
+      readFeaturesFromSharedMemory(ShmName, Features);
+      if (Features.size() == PrevSize) {
+        llvm::errs()
+            << "No protean features read from shared memory for recipe "
+            << RecipeStr << "\n";
+        return -1;
+      }
     }
   }
 
   std::unique_ptr<llvm::IR2ScoreModel> IRModel =
       std::make_unique<llvm::IR2ScoreModel>(&Context, UseAOTModel, nullptr,
-                                            true, UseProteanCollect);
+                                            true, ChosenModel);
 
   // Checking features collected for debugging ML Model issues
   // If features change and model output does not, we point out                                          

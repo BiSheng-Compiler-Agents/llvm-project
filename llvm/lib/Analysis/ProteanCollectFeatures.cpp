@@ -468,7 +468,7 @@ public:
       ir2vec_ptr += sizeof(double);
     }
 
-    char *ptr = (char *)shared_data + shared_data->dataOffset + (sizeof(double) * shared_data->ir2vec_dimension);
+    char *ptr = ir2vec_ptr;
     char *end_ptr = (char *)shared_data + shm_size;
 
     for (const auto &pair : FinalFeatures) {

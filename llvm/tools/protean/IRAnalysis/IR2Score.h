@@ -17,18 +17,20 @@
 #include "llvm/Analysis/ACPOModel.h"
 #include "llvm/IR/LLVMContext.h"
 
+enum class IR2ScoreModelEnum { Protean, IR2Vec, Dual };
+
 namespace llvm {
 
 class ACPOmodel;
 
 class IR2ScoreModel : public ACPOModel {
 public:
-  bool UseProteanCollect;
+  IR2ScoreModelEnum ChosenModel;
   IR2ScoreModel(LLVMContext *Context, bool UseAOT = true,
                 OptimizationRemarkEmitter *ORE = NULL, bool UseML = true,
-                bool UseProteanCollect = false);
+                IR2ScoreModelEnum ChosenModel = IR2ScoreModelEnum::IR2Vec);
 
-  ~IR2ScoreModel();
+  virtual ~IR2ScoreModel();
 
   void setMLCustomFeatures(
       std::vector<std::pair<std::string, std::string>> FeatureValues);
