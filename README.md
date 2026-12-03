@@ -25,8 +25,9 @@ decide which version of the model to use by passing a command-line option when
 compiling their projects with Protean:
 
 ```
--Wprotean,-use-protean-collect=false // Use IR2Score trained w/ IR2VEC
--Wprotean,-use-protean-collect=true  // Use IR2Score trained w/ PFS
+-Wprotean,-protean-model=ir2vec // Use IR2Score trained w/ IR2VEC
+-Wprotean,-protean-model=protean  // Use IR2Score trained w/ PFS
+-Wprotean,-protean-model=dual  // Use IR2Score trained w/ both IR2VEC and PFS
 ```
 
 ## Build Instuctions
@@ -45,10 +46,10 @@ For example, build both IR2Score models for an `AARCH64` target (defind with `-D
 ```sh
 mkdir build
 
-// PATH to your Tensorflow package (tested with Python 3.9 and 3.10)
+# PATH to your Tensorflow package (tested with Python 3.9 and 3.10)
 export TENSORFLOW_AOT_PATH="/PATH/TO/lib/python3.XXX/site-packages/tensorflow"
 
-// PATH to the ACPO folder
+# PATH to the ACPO folder
 export BISHENG_ACPO_DIR="$PWD/acpo"
 
 cmake -S "$PWD/llvm" \
@@ -58,13 +59,13 @@ cmake -S "$PWD/llvm" \
       -DLLVM_ENABLE_ASSERTIONS=ON \
       -DLLVM_ENABLE_PROJECTS="clang;lld" \
       -DLLVM_TARGETS_TO_BUILD="AArch64;X86" \
-      -DCMAKE_CXX_FLAGS="-DPROTEAN" \ 
+      -DCMAKE_CXX_FLAGS="-DPROTEAN" \
       -DCMAKE_C_FLAGS="-DPROTEAN" \
       -DACPO_AOT=ON \
       -DTENSORFLOW_AOT_PATH="${TENSORFLOW_AOT_PATH}" \
-      -DLLVM_ACPO_MODEL_NAMES="ir2scoreir2vec;ir2scoreprotean" \
-      -DLLVM_ACPO_MODEL_PATHS="${BISHENG_ACPO_DIR}/models/ir2score.pb-IR2VEC;${BISHENG_ACPO_DIR}/models/ir2score.pb-Protean" \
-      -DLLVM_ACPO_MODEL_SIGNATURES="serving_default;serving_default" \
+      -DLLVM_ACPO_MODEL_NAMES="ir2scoreir2vec;ir2scoreprotean;ir2scoredual" \
+      -DLLVM_ACPO_MODEL_PATHS="${BISHENG_ACPO_DIR}/models/ir2score.pb-IR2VEC;${BISHENG_ACPO_DIR}/models/ir2score.pb-Protean;${BISHENG_ACPO_DIR}/models/ir2score.pb-Dual" \
+      -DLLVM_ACPO_MODEL_SIGNATURES="serving_default;serving_default;serving_default" \
       -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=True \
       -DLLVM_ACPO_OVERRIDE=1 \
       -DLLVM_ACPO_OVERRIDE_PATH="${BISHENG_ACPO_DIR}/overrides" \
@@ -96,7 +97,7 @@ Once the build is verified, you can use protean with IR2VEC feature collection t
 
 ```sh
 $PWD/build/bin/clang -OP -mllvm -protean 
--Wprotean,-use-protean-collect=false,-max-iterations=10,-protean-output-table FOO.cpp
+-Wprotean,-protean-model=ir2vec,-max-iterations=10,-protean-output-table FOO.cpp
 ```
 
 Protean compiler enablement is done via the addition of `-OP -mllvm -protean` to your clang command line arguments. There are many other hyperparameters defined in `Protean.cpp` (`llvm/tools/protean/protean.cpp`) which can be tuned and customized by the addition of `-Wprotean,-PARAM-1,...,PARAM-N`. Similarly, Protean can be added to any project's CMake/Make for enablement during build.

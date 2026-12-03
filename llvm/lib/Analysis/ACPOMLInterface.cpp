@@ -14,6 +14,7 @@
 
 #include "llvm/Analysis/ACPOMLInterface.h"
 #include "llvm/Analysis/ACPOModelRunner.h"
+#include "llvm/Analysis/IR2ScoreDualModelRunner.h"
 #include "llvm/Analysis/IR2ScoreIR2VecModelRunner.h"
 #include "llvm/Analysis/IR2ScoreProteanModelRunner.h"
 #include "llvm/Analysis/TensorSpec.h"
@@ -1493,6 +1494,16 @@ createIR2ScoreProtean(std::vector<std::pair<std::string, std::string>> Inputs,
 }
 #endif
 
+#ifdef LLVM_HAVE_TF_AOT_IR2SCOREDUALCOMPILEDMODEL
+std::unique_ptr<ACPOModelRunner>
+createIR2ScoreDual(std::vector<std::pair<std::string, std::string>> Inputs,
+                   StringRef Decision) {
+  // PLACEHOLDER
+  LLVMContext Ctx;
+  return std::make_unique<DualModelRunner>(Ctx, Inputs, Decision);
+}
+#endif
+
 // Generate map using ifdefs for now, in the future we could have this
 // automatically populate using macros
 const std::unordered_map<std::string,
@@ -1503,5 +1514,8 @@ const std::unordered_map<std::string,
 #endif
 #ifdef LLVM_HAVE_TF_AOT_IR2SCOREPROTEANCOMPILEDMODEL
         {"IR2SCOREPROTEAN", createIR2ScoreProtean},
+#endif
+#ifdef LLVM_HAVE_TF_AOT_IR2SCOREDUALCOMPILEDMODEL
+        {"IR2SCOREDUAL", createIR2ScoreDual},
 #endif
 };

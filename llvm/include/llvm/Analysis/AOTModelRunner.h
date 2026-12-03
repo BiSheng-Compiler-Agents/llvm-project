@@ -87,8 +87,6 @@ public:
   bool setCustomFeature(int FeatureIndex, float FeatureValue) override {
     LLVM_DEBUG(dbgs() << "AOTModelRunner: setting float feature "
                       << FeatureIndex << " to " << FeatureValue << "\n");
-    dbgs() << "AOTModelRunner: setting float feature "
-                      << FeatureIndex << " to " << FeatureValue << "\n";
     *getTensor<float>(FeatureIndex) = FeatureValue;
     return true;
   }

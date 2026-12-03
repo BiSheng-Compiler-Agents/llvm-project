@@ -141,7 +141,7 @@ std::vector<float> Scales = {
       assert(!std::isnan(*Result) && "ModelRunner result was NaN");
       return *Result;
     }
-    assert(false && "ModelRunner received invalid result name");
+    llvm_unreachable("ModelRunner received invalid result name");
   }
 };
 

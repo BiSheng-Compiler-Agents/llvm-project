@@ -16,12 +16,12 @@
 #ifndef SIMULATED_ANNEALING_H
 #define SIMULATED_ANNEALING_H
 
+#include "IR2Score.h"
 #include "PhaseOrder.h"
-#include "llvm/Analysis/ProteanCollectFeatures.h"
 #include <memory>
+#include <mutex>
 #include <random>
 #include <unordered_map>
-#include <mutex>
 
 enum IRCostFunction { FileSize, InstCount, IRAnalysis, MCA };
 
@@ -87,7 +87,7 @@ public:
   double CoolingRate;
   unsigned int MaxIterations;
   bool ProteanOutputTable;
-  bool UseProteanCollect;
+  IR2ScoreModelEnum ChosenModel;
   bool ModLevelIPC;
   bool UseAOTModel;
   unsigned int InitialSampleSize;
@@ -105,7 +105,7 @@ public:
       int RngVal, CoolingType CoolingSchedule, double MaxTemperature,
       double MinTemperature, unsigned int MaxIterations,
       IRCostFunction CostType, std::string OutputFileName,
-      bool ProteanOutputTableGen, bool UseProteanCollectFeatures,
+      bool ProteanOutputTableGen, IR2ScoreModelEnum ChosenModel,
       bool ModLevelIPC, bool UseAOT, unsigned int SampleSize,
       double MutationRate, double CrossoverRate, unsigned int PopulationSize,
       CrossoverFunction CrossoverType, MutationFunction MutationType);
